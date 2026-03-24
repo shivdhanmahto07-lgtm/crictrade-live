@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>CricTrade Live</title>
+    <title>CricTrade Live - REAL DB</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -15,70 +15,110 @@
             <i data-lucide="trending-up"></i> CricTrade
         </div>
         <div class="bg-zinc-900 px-4 py-1.5 rounded-full border border-zinc-700 flex items-center gap-2 font-mono font-bold">
-            <i data-lucide="wallet" class="text-green-400 w-4 h-4"></i> ₹<span id="bal">0</span>
+            <i data-lucide="wallet" class="text-green-400 w-4 h-4"></i> ₹<span id="bal">Loding..</span>
         </div>
     </div>
 
-    <div class="p-4 space-y-4" id="market">
-        <h2 class="text-zinc-400 font-bold mb-2 flex items-center gap-2"><i data-lucide="activity" class="w-5 h-5"></i> Live Market</h2>
+    <div class="p-4 space-y-4">
+        <h2 class="text-zinc-400 font-bold mb-2 flex items-center gap-2">
+            <i data-lucide="activity" class="w-5 h-5"></i> Live Market (Real Data)
+        </h2>
         
-        <div class="bg-zinc-900 p-4 rounded-2xl border border-zinc-800 flex justify-between items-center relative overflow-hidden">
-            <div class="absolute top-0 right-0 bg-red-500/20 text-red-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg flex items-center gap-1"><i data-lucide="flame" class="w-3 h-3"></i> HOT</div>
-            <div>
-                <h3 class="font-bold text-lg mt-1">Virat Kohli</h3>
-                <span class="text-xs text-zinc-400 bg-black px-2 py-1 rounded mt-1 inline-block">RCB • BAT</span>
-            </div>
-            <button onclick="buyPlayer('Virat Kohli', 52)" class="bg-green-500 hover:bg-green-400 text-black px-4 py-2 rounded-lg font-bold shadow-[0_0_15px_rgba(34,197,94,0.3)]">BUY @ ₹52</button>
+        <div id="market-players" class="space-y-4">
+            <p class="text-center text-zinc-500 text-sm mt-10">⏳ Database se khiladi aa rahe hain...</p>
         </div>
-
-         <div class="bg-zinc-900 p-4 rounded-2xl border border-zinc-800 flex justify-between items-center">
-            <div>
-                <h3 class="font-bold text-lg">Rohit Sharma</h3>
-                <span class="text-xs text-zinc-400 bg-black px-2 py-1 rounded mt-1 inline-block">MI • BAT</span>
-            </div>
-            <button onclick="buyPlayer('Rohit Sharma', 45)" class="bg-green-500 hover:bg-green-400 text-black px-4 py-2 rounded-lg font-bold shadow-[0_0_15px_rgba(34,197,94,0.3)]">BUY @ ₹45</button>
-        </div>
-    </div>
-
-    <div class="p-5 mt-2 bg-gradient-to-br from-zinc-900 to-zinc-800 rounded-2xl border border-zinc-700 mx-4 text-center">
-        <h3 class="text-zinc-300 font-bold mb-1">Add Cash to Wallet</h3>
-        <p class="text-xs text-zinc-500 mb-4">100% Safe & Secure UPI Deposit</p>
-        <button onclick="depositMoney()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
-            <i data-lucide="plus-circle" class="w-5 h-5"></i> Deposit via UPI
-        </button>
     </div>
 
     <script>
-        // 🔐 TERI ASLI CHAABIYAN (Tijori Connection)
+        // 🔐 TERI ASLI CHAABIYAN
         const supabaseUrl = 'https://vvsshpnmfsblgeglofqp.supabase.co';
         const supabaseKey = 'sb_publishable_-sf7HfQuBciDxz04ycP3Jw_va-V7NYU';
         const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
-        let wallet = 500; // Demo Balance
+        // Test User ID
+        const testTelegramId = 'boss_tester_01';
+        let dbUserId = null;
+        let depositWallet = 0;
 
-        // Load Initial Balance
-        document.getElementById('bal').innerText = wallet;
+        // 1. User Ka Khata Load Karo
+        async function loadUser() {
+            let { data, error } = await supabase.from('users').select('*').eq('telegram_id', testTelegramId).single();
+            
+            // Agar khata nahi hai, toh naya banao + 1000 Rs do
+            if(!data) {
+                const res = await supabase.from('users').insert([
+                    { telegram_id: testTelegramId, deposit_wallet: 1000, username: 'Boss' }
+                ]).select().single();
+                data = res.data;
+            }
+            
+            dbUserId = data.id;
+            depositWallet = data.deposit_wallet;
+            document.getElementById('bal').innerText = depositWallet;
+        }
 
-        // Buy Logic
-        function buyPlayer(name, price) {
-            if(wallet >= price) {
-                wallet -= price;
-                document.getElementById('bal').innerText = wallet;
-                alert('✅ BOUGHT: ' + name + ' for ₹' + price + '\n\n(Database me save ho gaya!)');
+        // 2. Market Load Karo (Mandi)
+        async function loadPlayers() {
+            let { data, error } = await supabase.from('players').select('*');
+            
+            // Agar table khali hai, toh 2 khiladi auto-add kar do
+            if(!data || data.length === 0) {
+                await supabase.from('players').insert([
+                    { name: 'Virat Kohli', team: 'RCB', type: 'BAT', base_price: 50, current_price: 50, is_hot: true },
+                    { name: 'Rohit Sharma', team: 'MI', type: 'BAT', base_price: 45, current_price: 45, is_hot: false }
+                ]);
+                let res = await supabase.from('players').select('*');
+                data = res.data;
+            }
+
+            const marketDiv = document.getElementById('market-players');
+            marketDiv.innerHTML = ''; // Loading text hatao
+
+            // Khiladiyon ko screen par lagao (Hidden Commission ke sath)
+            data.forEach(player => {
+                let buyPrice = player.current_price + 2; // ₹2 Tera Commission chupke se add hua
+                let hotBadge = player.is_hot ? `<div class="absolute top-0 right-0 bg-red-500/20 text-red-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg flex items-center gap-1"><i data-lucide="flame" class="w-3 h-3"></i> HOT</div>` : '';
+
+                marketDiv.innerHTML += `
+                <div class="bg-zinc-900 p-4 rounded-2xl border border-zinc-800 flex justify-between items-center relative overflow-hidden">
+                    ${hotBadge}
+                    <div>
+                        <h3 class="font-bold text-lg mt-1">${player.name}</h3>
+                        <span class="text-xs text-zinc-400 bg-black px-2 py-1 rounded mt-1 inline-block">${player.team} • ₹${player.current_price} (Real)</span>
+                    </div>
+                    <button onclick="buyPlayer(${player.id}, '${player.name}', ${buyPrice})" class="bg-green-500 hover:bg-green-400 text-black px-4 py-2 rounded-lg font-bold shadow-[0_0_15px_rgba(34,197,94,0.3)]">BUY @ ₹${buyPrice}</button>
+                </div>`;
+            });
+            lucide.createIcons();
+        }
+
+        // 3. Asli BUY Button Logic (Paise kaatna)
+        async function buyPlayer(playerId, playerName, price) {
+            if(depositWallet >= price) {
+                let newBalance = depositWallet - price;
+                
+                // 1. Screen par paisa kam karo (Taaki user ko turant dikhe)
+                document.getElementById('bal').innerText = "Wait...";
+
+                // 2. Database mein paisa update karo
+                const { error } = await supabase.from('users').update({ deposit_wallet: newBalance }).eq('id', dbUserId);
+                
+                if(!error) {
+                    depositWallet = newBalance;
+                    document.getElementById('bal').innerText = depositWallet;
+                    alert(`✅ Congratulation! Tumne ${playerName} khareed liya ₹${price} mein.\n\nDatabase se paisa real mein kat gaya hai! Refresh karke dekh lo.`);
+                } else {
+                    alert('❌ Database update mein error aaya!');
+                    document.getElementById('bal').innerText = depositWallet;
+                }
             } else {
-                alert('❌ Balance Kam Hai Bhai! UPI se Deposit Karo.');
+                alert('❌ Balance Kam Hai Bhai!');
             }
         }
 
-        // Deposit Logic
-        function depositMoney() {
-            alert('🔄 UPIGateway Khul Raha Hai...\n\n(Automation yahan set hoga)');
-            wallet += 500; // Demo deposit
-            document.getElementById('bal').innerText = wallet;
-        }
-
-        // Initialize Icons
-        lucide.createIcons();
+        // Start The App
+        loadUser();
+        loadPlayers();
     </script>
 </body>
 </html>
