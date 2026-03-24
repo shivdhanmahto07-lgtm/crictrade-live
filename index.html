@@ -15,7 +15,7 @@
             <i data-lucide="trending-up"></i> CricTrade
         </div>
         <div class="bg-zinc-900 px-4 py-1.5 rounded-full border border-zinc-700 flex items-center gap-2 font-mono font-bold">
-            <i data-lucide="wallet" class="text-green-400 w-4 h-4"></i> ₹<span id="bal">Loding..</span>
+            <i data-lucide="wallet" class="text-green-400 w-4 h-4"></i> ₹<span id="bal">Load..</span>
         </div>
     </div>
 
@@ -25,7 +25,7 @@
         </h2>
         
         <div id="market-players" class="space-y-4">
-            <p class="text-center text-zinc-500 text-sm mt-10">⏳ Database se khiladi aa rahe hain...</p>
+            <p class="text-center text-zinc-500 text-sm mt-10" id="loading-text">⏳ Database se connect ho raha hai...</p>
         </div>
     </div>
 
@@ -35,80 +35,90 @@
         const supabaseKey = 'sb_publishable_-sf7HfQuBciDxz04ycP3Jw_va-V7NYU';
         const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
-        // Test User ID
         const testTelegramId = 'boss_tester_01';
         let dbUserId = null;
         let depositWallet = 0;
 
-        // 1. User Ka Khata Load Karo
-        async function loadUser() {
-            let { data, error } = await supabase.from('users').select('*').eq('telegram_id', testTelegramId).single();
-            
-            // Agar khata nahi hai, toh naya banao + 1000 Rs do
-            if(!data) {
-                const res = await supabase.from('users').insert([
-                    { telegram_id: testTelegramId, deposit_wallet: 1000, username: 'Boss' }
-                ]).select().single();
-                data = res.data;
+        async function startApp() {
+            try {
+                // 1. User Load
+                let { data: user, error: userErr } = await supabase.from('users').select('*').eq('telegram_id', testTelegramId).single();
+                
+                // Ignore "0 rows" error because we will create the user
+                if (userErr && userErr.code !== 'PGRST116') {
+                    throw new Error("User Error: " + JSON.stringify(userErr));
+                }
+
+                if(!user) {
+                    const { data: newUser, error: insertErr } = await supabase.from('users').insert([
+                        { telegram_id: testTelegramId, deposit_wallet: 1000, username: 'Boss' }
+                    ]).select().single();
+                    
+                    if (insertErr) throw new Error("Insert Error: " + JSON.stringify(insertErr));
+                    user = newUser;
+                }
+                
+                dbUserId = user.id;
+                depositWallet = user.deposit_wallet;
+                document.getElementById('bal').innerText = depositWallet;
+
+                // 2. Market Load
+                let { data: players, error: playerErr } = await supabase.from('players').select('*');
+                if (playerErr) throw new Error("Player Fetch Error: " + JSON.stringify(playerErr));
+                
+                if(!players || players.length === 0) {
+                    const { error: pInsertErr } = await supabase.from('players').insert([
+                        { name: 'Virat Kohli', team: 'RCB', type: 'BAT', base_price: 50, current_price: 50, is_hot: true },
+                        { name: 'Rohit Sharma', team: 'MI', type: 'BAT', base_price: 45, current_price: 45, is_hot: false }
+                    ]);
+                    if (pInsertErr) throw new Error("Player Insert Error: " + JSON.stringify(pInsertErr));
+                    
+                    let res = await supabase.from('players').select('*');
+                    players = res.data;
+                }
+
+                const marketDiv = document.getElementById('market-players');
+                marketDiv.innerHTML = ''; 
+
+                players.forEach(player => {
+                    let buyPrice = player.current_price + 2; 
+                    let hotBadge = player.is_hot ? `<div class="absolute top-0 right-0 bg-red-500/20 text-red-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg">HOT</div>` : '';
+
+                    marketDiv.innerHTML += `
+                    <div class="bg-zinc-900 p-4 rounded-2xl border border-zinc-800 flex justify-between items-center relative overflow-hidden mt-2">
+                        ${hotBadge}
+                        <div>
+                            <h3 class="font-bold text-lg mt-1">${player.name}</h3>
+                            <span class="text-xs text-zinc-400 bg-black px-2 py-1 rounded mt-1 inline-block">${player.team} • ₹${player.current_price}</span>
+                        </div>
+                        <button onclick="buyPlayer(${player.id}, '${player.name}', ${buyPrice})" class="bg-green-500 text-black px-4 py-2 rounded-lg font-bold">BUY @ ₹${buyPrice}</button>
+                    </div>`;
+                });
+                lucide.createIcons();
+
+            } catch (e) {
+                // Agar koi error aaya toh yahan Lal Rang mein dikhega
+                document.getElementById('market-players').innerHTML = `
+                    <div class="bg-red-900 text-white p-4 rounded-xl border border-red-500 shadow-lg">
+                        <h3 class="font-bold text-lg mb-2">⚠️ Database Error Aaya:</h3>
+                        <p class="text-sm font-mono break-words">${e.message}</p>
+                        <p class="text-xs mt-3 text-red-300">Iska screenshot mujhe bhej do.</p>
+                    </div>`;
+                document.getElementById('bal').innerText = "Err";
             }
-            
-            dbUserId = data.id;
-            depositWallet = data.deposit_wallet;
-            document.getElementById('bal').innerText = depositWallet;
         }
 
-        // 2. Market Load Karo (Mandi)
-        async function loadPlayers() {
-            let { data, error } = await supabase.from('players').select('*');
-            
-            // Agar table khali hai, toh 2 khiladi auto-add kar do
-            if(!data || data.length === 0) {
-                await supabase.from('players').insert([
-                    { name: 'Virat Kohli', team: 'RCB', type: 'BAT', base_price: 50, current_price: 50, is_hot: true },
-                    { name: 'Rohit Sharma', team: 'MI', type: 'BAT', base_price: 45, current_price: 45, is_hot: false }
-                ]);
-                let res = await supabase.from('players').select('*');
-                data = res.data;
-            }
-
-            const marketDiv = document.getElementById('market-players');
-            marketDiv.innerHTML = ''; // Loading text hatao
-
-            // Khiladiyon ko screen par lagao (Hidden Commission ke sath)
-            data.forEach(player => {
-                let buyPrice = player.current_price + 2; // ₹2 Tera Commission chupke se add hua
-                let hotBadge = player.is_hot ? `<div class="absolute top-0 right-0 bg-red-500/20 text-red-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg flex items-center gap-1"><i data-lucide="flame" class="w-3 h-3"></i> HOT</div>` : '';
-
-                marketDiv.innerHTML += `
-                <div class="bg-zinc-900 p-4 rounded-2xl border border-zinc-800 flex justify-between items-center relative overflow-hidden">
-                    ${hotBadge}
-                    <div>
-                        <h3 class="font-bold text-lg mt-1">${player.name}</h3>
-                        <span class="text-xs text-zinc-400 bg-black px-2 py-1 rounded mt-1 inline-block">${player.team} • ₹${player.current_price} (Real)</span>
-                    </div>
-                    <button onclick="buyPlayer(${player.id}, '${player.name}', ${buyPrice})" class="bg-green-500 hover:bg-green-400 text-black px-4 py-2 rounded-lg font-bold shadow-[0_0_15px_rgba(34,197,94,0.3)]">BUY @ ₹${buyPrice}</button>
-                </div>`;
-            });
-            lucide.createIcons();
-        }
-
-        // 3. Asli BUY Button Logic (Paise kaatna)
         async function buyPlayer(playerId, playerName, price) {
             if(depositWallet >= price) {
                 let newBalance = depositWallet - price;
-                
-                // 1. Screen par paisa kam karo (Taaki user ko turant dikhe)
-                document.getElementById('bal').innerText = "Wait...";
-
-                // 2. Database mein paisa update karo
+                document.getElementById('bal').innerText = "...";
                 const { error } = await supabase.from('users').update({ deposit_wallet: newBalance }).eq('id', dbUserId);
-                
                 if(!error) {
                     depositWallet = newBalance;
                     document.getElementById('bal').innerText = depositWallet;
-                    alert(`✅ Congratulation! Tumne ${playerName} khareed liya ₹${price} mein.\n\nDatabase se paisa real mein kat gaya hai! Refresh karke dekh lo.`);
+                    alert(`✅ Congratulation! Tumne ${playerName} khareed liya ₹${price} mein.`);
                 } else {
-                    alert('❌ Database update mein error aaya!');
+                    alert('❌ Database update mein error aaya: ' + JSON.stringify(error));
                     document.getElementById('bal').innerText = depositWallet;
                 }
             } else {
@@ -116,9 +126,8 @@
             }
         }
 
-        // Start The App
-        loadUser();
-        loadPlayers();
+        // Start App
+        startApp();
     </script>
 </body>
 </html>
